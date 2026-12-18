@@ -1,17 +1,33 @@
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -2832,6 +2832,21 @@
+@@ -2832,6 +2832,37 @@
                  }
              }
-
+ 
 +            // Middle-click (sans modificateur) sur une fenêtre dans l'overview la ferme.
 +            if is_overview_open && button == Some(MouseButton::Middle) && !pointer.is_grabbed() {
 +                let mod_down = modifiers_from_state(mods).contains(mod_key.to_modifiers());
 +                if !mod_down {
-+                    if let Some(toplevel) =
-+                        self.niri.window_under_cursor().map(|m| m.toplevel().clone())
++                    if let Some((toplevel, id)) = self
++                        .niri
++                        .window_under_cursor()
++                        .map(|m| (m.toplevel().clone(), m.id().get()))
 +                    {
-+                        toplevel.send_close();
++                        // KeePassXC ne se ferme pas sur un simple close (il se réduit
++                        // dans la zone de notification) : on lui envoie Ctrl+Q.
++                        let is_keepassxc = crate::utils::with_toplevel_role(&toplevel, |role| {
++                            role.app_id.as_deref() == Some("org.keepassxc.KeePassXC")
++                        });
++                        if is_keepassxc {
++                            spawn_sh(
++                                format!(
++                                    "niri msg action focus-window --id {id} && sleep 0.2 && wtype -M ctrl q -m ctrl"
++                                ),
++                                None,
++                            );
++                        } else {
++                            toplevel.send_close();
++                        }
 +                        self.niri.suppressed_buttons.insert(button_code);
 +                        self.niri.queue_redraw_all();
 +                        return;
