@@ -1,6 +1,6 @@
 --- a/src/input/mod.rs
 +++ b/src/input/mod.rs
-@@ -2832,6 +2832,37 @@
+@@ -2832,6 +2832,39 @@
                  }
              }
  
@@ -14,14 +14,16 @@
 +                        .map(|m| (m.toplevel().clone(), m.id().get()))
 +                    {
 +                        // KeePassXC ne se ferme pas sur un simple close (il se réduit
-+                        // dans la zone de notification) : on lui envoie Ctrl+Q.
++                        // dans la zone de notification) : on lui envoie SIGTERM, qu'il
++                        // traite comme « Quitter ». Contrairement à un Ctrl+Q simulé, ça
++                        // marche dans l'overview, où aucune fenêtre ne reçoit le clavier.
 +                        let is_keepassxc = crate::utils::with_toplevel_role(&toplevel, |role| {
 +                            role.app_id.as_deref() == Some("org.keepassxc.KeePassXC")
 +                        });
 +                        if is_keepassxc {
 +                            spawn_sh(
 +                                format!(
-+                                    "niri msg action focus-window --id {id} && sleep 0.2 && wtype -M ctrl q -m ctrl"
++                                    "kill -TERM $(niri msg --json windows | jq -r '.[] | select(.id == {id}) | .pid')"
 +                                ),
 +                                None,
 +                            );
