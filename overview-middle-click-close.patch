@@ -1,0 +1,24 @@
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2832,6 +2832,21 @@
+                 }
+             }
+
++            // Middle-click (sans modificateur) sur une fenêtre dans l'overview la ferme.
++            if is_overview_open && button == Some(MouseButton::Middle) && !pointer.is_grabbed() {
++                let mod_down = modifiers_from_state(mods).contains(mod_key.to_modifiers());
++                if !mod_down {
++                    if let Some(toplevel) =
++                        self.niri.window_under_cursor().map(|m| m.toplevel().clone())
++                    {
++                        toplevel.send_close();
++                        self.niri.suppressed_buttons.insert(button_code);
++                        self.niri.queue_redraw_all();
++                        return;
++                    }
++                }
++            }
++
+             if button == Some(MouseButton::Middle) && !pointer.is_grabbed() {
+                 let mod_down = modifiers_from_state(mods).contains(mod_key.to_modifiers());
+                 if mod_down {
