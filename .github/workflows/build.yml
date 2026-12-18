@@ -4,7 +4,11 @@ name: build
 # - à chaque push sur main : construit et envoie ;
 # - chaque lundi soir : met d'abord à jour le flake.lock de CE dépôt (pas celui
 #   du système), construit, envoie, puis commit le lock si le build a réussi ;
-# - à la demande.
+# - à la demande ;
+# - si le build planifié échoue (typiquement : le patch ne s'applique plus à une
+#   nouvelle version de niri), une issue « build-failed » est ouverte, et
+#   refermée au prochain build planifié réussi. Le lock n'est alors pas mis à
+#   jour : le système reste sur la version précédente de niri.
 #
 # Réglages à créer côté GitHub (Settings → Secrets and variables → Actions) :
 #   - secret   CACHIX_AUTH_TOKEN : token d'écriture du cache Cachix
@@ -18,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -49,3 +54,29 @@ jobs:
             git commit -m "chore(flake): mise à jour de nixpkgs"
             git push
           fi
+
+      - name: Ouvrir une issue si le build planifié échoue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create build-failed --color B60205 --description "Le build planifié a échoué" 2>/dev/null || true
+          body="Le build planifié a échoué : ${RUN_URL}
+
+          Le flake.lock n'a pas été mis à jour, donc le système reste sur la version précédente de niri. Cause la plus probable : le patch ne s'applique plus à la nouvelle version de niri (voir le journal de l'étape « Construire niri patché »)."
+          n=$(gh issue list --label build-failed --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Nouvel échec : ${RUN_URL}"
+          else
+            gh issue create --title "Le build planifié de niri patché a échoué" --label build-failed --body "$body"
+          fi
+
+      - name: Fermer l'issue d'échec après un build planifié réussi
+        if: success() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --label build-failed --state open --json number -q '.[].number'); do
+            gh issue close "$n" --comment "Le build planifié a de nouveau réussi."
+          done
